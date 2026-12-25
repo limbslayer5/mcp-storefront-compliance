@@ -49,11 +49,17 @@ const RECOMMENDED_BY_DOMAIN = {
 export function buildUpgradeInfo(domain) {
   const recommended = RECOMMENDED_BY_DOMAIN[domain] || RECOMMENDED_BY_DOMAIN.wcag_eaa;
   return {
-    freeTierScope: 'Single URL per MCP tool call with critical issue list and DOM/line locators only.',
+    freeTierScope: 'Single URL per MCP tool call — static diagnostic preview (1 representative locator per rule, no code patches, no legal VPAT/Annex V or White-Label PDF exports).',
+    notIncludedInFreeTier: [
+      'Multi-URL or sitemap crawling',
+      'Full production theme .patch fix files',
+      'Legal VPAT 2.5 / EAA Annex V compliance documentation',
+      'Client-ready White-Label agency PDF/HTML deliverables',
+    ],
     upgradeIncludes: [
-      'Multi-URL scheduled storefront monitoring & regression webhooks',
-      'Client-ready White-Label PDF/HTML compliance reports for agencies',
-      '48-hour merge-ready .patch Fix-Packs verified against WCAG 2.2 AA, GDPR Consent Mode v2, EU AI Act Art. 50 & CWV',
+      '€29 Starter 1-Page Quick Fix (24h turnaround, 100% credited toward Core/Agency)',
+      '€290 Core / Agency 5-Template Fix Pack (48h merge-ready .patch files + EAA Annex V)',
+      '€590 Agency White-Label + CI Shield Pack (unbranded client PDF/HTML + legal VPAT/Annex V + signed EFP1 license)',
     ],
     recommendedFixPack: recommended,
     directCheckoutLavaTop: {

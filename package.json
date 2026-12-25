@@ -1,6 +1,6 @@
 {
   "name": "mcp-storefront-compliance",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "Zero-dependency MCP stdio server for Cursor, Claude Desktop, Windsurf & VS Code: audit URLs or HTML for WCAG 2.2 AA / EAA, GDPR Consent Mode v2, Core Web Vitals & AI SEO, and 152-FZ.",
   "type": "module",
   "license": "MIT",

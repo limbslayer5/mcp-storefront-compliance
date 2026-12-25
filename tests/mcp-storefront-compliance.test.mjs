@@ -117,6 +117,21 @@ test('paywall boundary enforces single URL per call and rejects multi-URL inputs
   });
   assert.equal(batchArg.isError, true);
   assert.match(batchArg.content[0].text, /eaafixpack\.com/);
+
+  // Reject DIY White-Label / VPAT / PDF / Patch export arguments in free MCP tier
+  for (const extra of [{ whiteLabel: true }, { generateVpat: true }, { exportPdf: true }, { generatePatch: true }, { sitemap: 'https://a.example/sitemap.xml' }]) {
+    const blocked = await server.executeTool('audit_wcag_eaa', { html: '<img src="/a.png">', ...extra });
+    assert.equal(blocked.isError, true);
+    assert.match(blocked.content[0].text, /eaafixpack\.com/);
+  }
+
+  // Deduplicates repeated instances of the same rule to 1 representative locator in free preview
+  const multiImg = analyzeWcagEaa('<html lang="en"><head><title>T</title></head><body><main><img src="/1.png"><img src="/2.png"><img src="/3.png"></main></body></html>');
+  assert.equal(multiImg.diagnosticScope, 'single_url_static_preview');
+  assert.match(multiImg.legalNotice, /not a legal VPAT/i);
+  assert.equal(multiImg.issues.filter((i) => i.ruleId === 'wcag-img-alt').length, 1);
+  assert.ok(multiImg.omittedDuplicateInstances >= 2);
+  assert.ok(Array.isArray(multiImg.upgrade.notIncludedInFreeTier) && multiImg.upgrade.notIncludedInFreeTier.length >= 3);
 });
 
 test('server fetches gzipped live HTML via local test server and audits cleanly', async () => {

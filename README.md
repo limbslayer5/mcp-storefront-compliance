@@ -84,13 +84,13 @@ Each call accepts either a single public `url` (`http://` or `https://`) or raw 
 
 ---
 
-## Free Tier Boundary vs. Pro Fix-Packs & Agency Automation
+## Free Tier Boundary vs. Pro Fix-Packs & Agency Deliverables
 
-| Capability | Free MCP Server (MIT) | Pro Fix-Packs & Agency Suite |
+| Capability | Free MCP Server (MIT) | Pro Fix-Packs & Agency Deliverables (`eaafixpack.com`) |
 |---|---|---|
-| Scope per check | **1 URL per call** | **Scheduled multi-URL monitoring & CI/n8n gates** |
-| Output detail | Score, severity counts, critical issue list & DOM/line locators | **48h merge-ready `.patch` Fix-Packs** verified on Shopify, WooCommerce, Magento, Next.js & custom storefronts |
-| Client deliverables | Raw JSON in your IDE | **White-Label Agency PDF & print-ready HTML reports** (zero vendor branding) |
+| Scope per check | **1 URL per call** (static HTML diagnostic preview) | **Multi-URL / full-storefront real-browser audit & CI/n8n monitoring** |
+| Output detail | Score, severity counts & **1 representative locator per rule** (no code patches) | **48h merge-ready `.patch` Fix-Packs** verified on Shopify, WooCommerce, Magento, Next.js & custom storefronts |
+| Client & legal deliverables | Raw JSON in your IDE (not a legal VPAT / EAA Annex V package) | **Legal EAA Annex V / VPAT documentation & signed White-Label Agency PDF/HTML reports** (zero vendor branding) |
 
 ### Upgrade Direct Checkout (Visa / Mastercard / Apple Pay via Lava.top · Zero Auto-Renew)
 

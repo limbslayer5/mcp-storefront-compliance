@@ -199,6 +199,16 @@ function finalizeReport(tool, domain, target, issues, metrics = {}) {
     if (Object.hasOwn(counts, item.severity)) counts[item.severity]++;
   }
 
+  // Keep 1 representative locator per distinct ruleId in free MCP diagnostics (prevents raw bulk remediation scraping)
+  const seenRules = new Set();
+  const representativeIssues = [];
+  for (const item of sorted) {
+    if (seenRules.has(item.ruleId)) continue;
+    seenRules.add(item.ruleId);
+    representativeIssues.push(item);
+  }
+  const omittedDuplicateInstances = Math.max(0, sorted.length - representativeIssues.length);
+
   const penalty = counts.critical * 16 + counts.serious * 9 + counts.moderate * 4 + counts.minor * 2;
   const score = Math.max(0, 100 - penalty);
   const grade = score >= 90 ? 'A' : score >= 75 ? 'B' : score >= 60 ? 'C' : score >= 40 ? 'D' : 'F';
@@ -207,13 +217,17 @@ function finalizeReport(tool, domain, target, issues, metrics = {}) {
     tool,
     target,
     auditedAt: new Date().toISOString(),
+    diagnosticScope: 'single_url_static_preview',
+    legalNotice: 'Static CI/IDE diagnostic preview only — not a legal VPAT 2.5 / EAA Annex V compliance package or production theme patch.',
     score,
     grade,
     passed: counts.critical === 0 && counts.serious === 0,
     totalIssues: sorted.length,
+    uniqueRulesTriggered: representativeIssues.length,
+    omittedDuplicateInstances,
     counts,
     metrics,
-    issues: sorted,
+    issues: representativeIssues,
     upgrade: buildUpgradeInfo(domain),
   };
 }
@@ -608,7 +622,7 @@ export function analyzeGdprConsent(html, options = {}) {
         issues.push({
           ruleId: 'eu-ai-act-synthetic-label',
           severity: 'moderate',
-          standard: 'EU AI Act · Reg (EU) 2024/1689 Art. 50(2),(4)',
+          standard: 'EU AI Act · Reg (EU) 2024/1689 Art. 50(4) (deployer disclosure; Art. 50(2) applies to AI providers)',
           message: 'AI-generated or synthetic content marker detected without visible disclosure label.',
           locator: buildLocator(tag, attrs),
           line: lineAt(source, m.index),
