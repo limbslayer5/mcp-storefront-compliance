@@ -1,0 +1,69 @@
+{
+  "name": "mcp-storefront-compliance",
+  "version": "1.0.2",
+  "description": "Zero-dependency MCP stdio server for Cursor, Claude Desktop, Windsurf & VS Code: audit URLs or HTML for WCAG 2.2 AA / EAA, GDPR Consent Mode v2, Core Web Vitals & AI SEO, and 152-FZ.",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://eaafixpack.com/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/eaafixpack/mcp-storefront-compliance.git"
+  },
+  "bugs": {
+    "url": "https://eaafixpack.com/#request"
+  },
+  "author": {
+    "name": "EaaFixPack",
+    "email": "alexey@eaafixpack.com",
+    "url": "https://eaafixpack.com/"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "mcp-server",
+    "mcp-tools",
+    "cursor",
+    "claude-desktop",
+    "windsurf",
+    "vscode",
+    "wcag",
+    "wcag-2-2",
+    "eaa",
+    "bfsg",
+    "gdpr",
+    "consent-mode-v2",
+    "eu-ai-act",
+    "cwv",
+    "core-web-vitals",
+    "ai-seo",
+    "152-fz",
+    "accessibility",
+    "ecommerce",
+    "compliance",
+    "shopify",
+    "woocommerce",
+    "lighthouse"
+  ],
+  "bin": {
+    "mcp-storefront-compliance": "bin/mcp-storefront-compliance.mjs"
+  },
+  "exports": {
+    ".": "./src/server.mjs",
+    "./analyzers": "./src/analyzers.mjs",
+    "./network": "./src/network.mjs"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node ./bin/mcp-storefront-compliance.mjs",
+    "test": "node --test tests/mcp-storefront-compliance.test.mjs",
+    "pack:check": "npm pack --dry-run"
+  }
+}
