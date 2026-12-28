@@ -1,0 +1,31 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.eaafixpack/mcp-storefront-compliance",
+  "title": "Storefront Compliance & Accessibility Audit (WCAG / GDPR / CWV)",
+  "description": "Zero-dependency MCP server auditing storefronts for WCAG 2.2 AA, EAA, Consent Mode v2, and CWV.",
+  "version": "1.2.1",
+  "websiteUrl": "https://eaafixpack.com/",
+  "repository": {
+    "url": "https://github.com/eaafixpack/mcp-storefront-compliance",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "mcp-storefront-compliance",
+      "version": "1.2.1",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "EAA_LICENSE_KEY",
+          "description": "Optional signed EFP1 Pro/Agency license key unlocking multi-URL batch scans (up to 25 URLs), all duplicate locators, and White-Label HTML/SARIF exports.",
+          "isRequired": false,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

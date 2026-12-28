@@ -1,0 +1,23 @@
+# Smithery.ai MCP configuration for mcp-storefront-compliance v1.2.1
+# Place in the root of https://github.com/eaafixpack/mcp-storefront-compliance
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    required: []
+    properties:
+      eaaLicenseKey:
+        type: string
+        title: EAA License Key (Optional)
+        description: Optional signed offline EFP1 Pro/Agency license key unlocking up to 25-URL batches, full locators, SARIF 2.1.0, and White-Label HTML reports. Leave empty for free single-URL and offline HTML audits.
+        default: ""
+  commandFunction: |
+    (config) => ({
+      command: 'npx',
+      args: ['-y', 'mcp-storefront-compliance@1.2.1'],
+      env: config && config.eaaLicenseKey
+        ? { EAA_LICENSE_KEY: String(config.eaaLicenseKey) }
+        : {}
+    })
+  exampleConfig:
+    eaaLicenseKey: ""

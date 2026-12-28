@@ -1,4 +1,4 @@
-import { buildUpgradeInfo } from './paywall.mjs';
+import { buildRiskSummary, buildUpgradeInfo } from './paywall.mjs';
 
 const BCP47_RE = /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i;
 const GOOGLE_FONTS_RE = /https?:\/\/(?:fonts\.googleapis\.com|fonts\.gstatic\.com)[^\s"'`<>)]*/gi;
@@ -187,7 +187,9 @@ function hasConsentGateBefore(text, offset) {
   return /(?:has(?:Marketing|Analytics|Cookie)?Consent|consentGranted|Cookiebot\.consent|type\s*=\s*["']text\/plain["']|data-cookieconsent|data-consent-category)/i.test(before);
 }
 
-function finalizeReport(tool, domain, target, issues, metrics = {}) {
+function finalizeReport(tool, domain, target, issues, metrics = {}, options = {}) {
+  const licensed = Boolean(options.licensed);
+  const whiteLabel = Boolean(options.whiteLabel && licensed);
   const sorted = [...issues].sort((a, b) => {
     const sevDiff = (SEVERITY_ORDER[a.severity] ?? 9) - (SEVERITY_ORDER[b.severity] ?? 9);
     if (sevDiff !== 0) return sevDiff;
@@ -199,37 +201,59 @@ function finalizeReport(tool, domain, target, issues, metrics = {}) {
     if (Object.hasOwn(counts, item.severity)) counts[item.severity]++;
   }
 
-  // Keep 1 representative locator per distinct ruleId in free MCP diagnostics (prevents raw bulk remediation scraping)
-  const seenRules = new Set();
-  const representativeIssues = [];
-  for (const item of sorted) {
-    if (seenRules.has(item.ruleId)) continue;
-    seenRules.add(item.ruleId);
-    representativeIssues.push(item);
+  let reportedIssues;
+  let uniqueRuleCount;
+  if (licensed) {
+    reportedIssues = sorted;
+    uniqueRuleCount = new Set(sorted.map((i) => i.ruleId)).size;
+  } else {
+    // Keep 1 representative locator per distinct ruleId in free MCP diagnostics (prevents raw bulk remediation scraping)
+    const seenRules = new Set();
+    reportedIssues = [];
+    for (const item of sorted) {
+      if (seenRules.has(item.ruleId)) continue;
+      seenRules.add(item.ruleId);
+      reportedIssues.push(item);
+    }
+    uniqueRuleCount = reportedIssues.length;
   }
-  const omittedDuplicateInstances = Math.max(0, sorted.length - representativeIssues.length);
+  const omittedDuplicateInstances = Math.max(0, sorted.length - reportedIssues.length);
 
   const penalty = counts.critical * 16 + counts.serious * 9 + counts.moderate * 4 + counts.minor * 2;
   const score = Math.max(0, 100 - penalty);
   const grade = score >= 90 ? 'A' : score >= 75 ? 'B' : score >= 60 ? 'C' : score >= 40 ? 'D' : 'F';
 
-  return {
+  const report = {
     tool,
     target,
     auditedAt: new Date().toISOString(),
-    diagnosticScope: 'single_url_static_preview',
+    diagnosticScope: licensed ? 'licensed_pro_audit' : 'single_url_static_preview',
     legalNotice: 'Static CI/IDE diagnostic preview only — not a legal VPAT 2.5 / EAA Annex V compliance package or production theme patch.',
     score,
     grade,
     passed: counts.critical === 0 && counts.serious === 0,
     totalIssues: sorted.length,
-    uniqueRulesTriggered: representativeIssues.length,
+    uniqueRulesTriggered: uniqueRuleCount,
     omittedDuplicateInstances,
     counts,
+    riskSummary: buildRiskSummary(domain, score, grade, counts, sorted.length, reportedIssues, {
+      whiteLabel,
+      licensed,
+      omittedDuplicates: omittedDuplicateInstances,
+    }),
     metrics,
-    issues: representativeIssues,
-    upgrade: buildUpgradeInfo(domain),
+    issues: reportedIssues,
   };
+  if (!whiteLabel) {
+    report.upgrade = buildUpgradeInfo(domain, {
+      score,
+      grade,
+      counts,
+      totalIssues: sorted.length,
+      omittedDuplicates: omittedDuplicateInstances,
+    });
+  }
+  return report;
 }
 
 export function analyzeWcagEaa(html, options = {}) {
@@ -503,7 +527,7 @@ export function analyzeWcagEaa(html, options = {}) {
     unlabeledControls,
     hasMainLandmark: hasMain,
     hasAccessibilityStatement: hasStatement,
-  });
+  }, options);
 }
 
 export function analyzeGdprConsent(html, options = {}) {
@@ -637,7 +661,7 @@ export function analyzeGdprConsent(html, options = {}) {
     preConsentTrackers,
     consentModeV2Detected: consentV2Detected,
     hasWaitForUpdate,
-  });
+  }, options);
 }
 
 export function analyzeCwvAiSeo(html, options = {}) {
@@ -848,7 +872,7 @@ export function analyzeCwvAiSeo(html, options = {}) {
     h1Count: h1Matches.length,
     hasCanonical,
     hasNoindex,
-  });
+  }, options);
 }
 
 function matchRknForeignUrl(rawUrl) {
@@ -1058,5 +1082,5 @@ export function analyzeRkn152Fz(html, options = {}) {
     pdnFormsAudited: pdnFormCount,
     hasPolicyLink,
     hasCookieNotice,
-  });
+  }, options);
 }

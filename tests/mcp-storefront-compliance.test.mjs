@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import crypto from 'node:crypto';
 import zlib from 'node:zlib';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -75,9 +76,16 @@ test('all 4 analyzers detect critical issues with exact locators and include Lav
     assert.ok(wcagIds.has(id), `Missing WCAG rule ${id}`);
   }
   assert.ok(wcag.issues.every((i) => typeof i.locator === 'string' && i.locator.length > 0 && !('patch' in i) && !('fix' in i)));
-  assert.ok(wcag.upgrade.directCheckoutLavaTop.impulse1PageFixPackEur29.includes('91680051'));
-  assert.ok(wcag.upgrade.directCheckoutLavaTop.coreEaaFixPackEur290.includes('lava.top'));
-  assert.ok(wcag.upgrade.directCheckoutLavaTop.agencyWhiteLabelPackEur590.includes('lava.top'));
+  assert.equal(wcag.upgrade.recommendedProKey.priceEur, 29);
+  assert.equal(wcag.upgrade.recommendedFixPack.priceEur, 29);
+  assert.ok(wcag.upgrade.directCheckoutLavaTop.proKeyEur29.includes('063416d3'));
+  assert.ok(wcag.upgrade.directCheckoutLavaTop.proAnnualEur99.includes('plan=pro-annual-99'));
+  assert.ok(wcag.upgrade.directCheckoutLavaTop.agencyCoreEur290.includes('a9f11b46'));
+  assert.ok(wcag.upgrade.directCheckoutLavaTop.agencyWhiteLabelEur590.includes('3a2131be'));
+  assert.ok(Array.isArray(wcag.upgrade.pricingLadder) && wcag.upgrade.pricingLadder.length === 3);
+  assert.deepEqual(wcag.upgrade.pricingLadder.map((t) => t.priceEur), [29, 99, 290]);
+  assert.match(wcag.upgrade.upgradeBanner, /\[PRO UNLOCK\].*€29 Pro Key.*€99\/yr.*€290/);
+  assert.match(wcag.riskSummary.nextAction, /\[PRO UNLOCK\]/);
   assert.ok(wcag.upgrade.browserExtensionsFiveLang.chromeAccessibilityAudit.includes('cpdkojcafnmibliebhbfcjlcaolegonm'));
   assert.ok(wcag.upgrade.browserExtensionsFiveLang.chromeGdprCookieAuditor.includes('dcceoelnehhgnpponbojimgfcclgadpk'));
   assert.ok(wcag.upgrade.browserExtensionsFiveLang.firefoxAccessibilityAudit.includes('addons.mozilla.org'));
@@ -87,21 +95,125 @@ test('all 4 analyzers detect critical issues with exact locators and include Lav
   for (const id of ['gdpr-google-fonts', 'gdpr-tracker-before-consent', 'gdpr-consent-mode-v2-missing', 'eu-ai-act-chatbot-disclosure']) {
     assert.ok(gdprIds.has(id), `Missing GDPR rule ${id}`);
   }
-  assert.equal(gdpr.upgrade.recommendedFixPack.priceEur, 490);
+  assert.equal(gdpr.upgrade.recommendedProKey.priceEur, 29);
+  assert.equal(gdpr.upgrade.doneForYouUpgrade.priceEur, 490);
 
   const cwv = analyzeCwvAiSeo(messyHtml, { target: 'https://demo.example/', ttfbMs: 1120 });
   const cwvIds = new Set(cwv.issues.map((i) => i.ruleId));
   for (const id of ['cwv-render-blocking-script', 'cwv-img-missing-dimensions', 'cwv-hero-img-lazy', 'cwv-slow-ttfb', 'seo-robots-noindex', 'ai-seo-jsonld-missing']) {
     assert.ok(cwvIds.has(id), `Missing CWV/SEO rule ${id}`);
   }
-  assert.equal(cwv.upgrade.recommendedFixPack.priceEur, 490);
+  assert.equal(cwv.upgrade.recommendedProKey.priceEur, 29);
+  assert.equal(cwv.upgrade.doneForYouUpgrade.priceEur, 490);
 
   const rkn = analyzeRkn152Fz(messyHtml, { target: 'https://demo.example/' });
   const rknIds = new Set(rkn.issues.map((i) => i.ruleId));
   for (const id of ['rkn-foreign-gtm', 'rkn-foreign-fonts', 'rkn-foreign-captcha', 'rkn-foreign-form-handler', 'rkn-missing-privacy-policy', 'rkn-form-missing-consent']) {
     assert.ok(rknIds.has(id), `Missing 152-FZ rule ${id}`);
   }
+  assert.equal(rkn.riskSummary.riskLevel, 'critical');
+  assert.equal(rkn.upgrade.recommendedProKey.priceEur, 29);
+  assert.equal(rkn.upgrade.doneForYouUpgrade.priceEur, 99);
   assert.doesNotMatch(JSON.stringify(rkn), /[А-Яа-яЁё]/, '152-FZ MCP JSON output must have 0 Cyrillic');
+});
+
+test('signed EFP1 Pro key unlocks multi-URL batch, full duplicate locators, SARIF 2.1.0, and zero-leak CSP-safe White-Label HTML', async () => {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+  const pubB64 = publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
+  const payloadB64 = Buffer.from(
+    JSON.stringify({ tier: 'agency', org: 'Nordic Digital GmbH', exp: Math.floor(Date.now() / 1000) + 3600 }),
+    'utf8'
+  ).toString('base64url');
+  const sigB64 = crypto.sign(null, Buffer.from(`EFP1.${payloadB64}`, 'utf8'), privateKey).toString('base64url');
+  const validKey = `EFP1.${payloadB64}.${sigB64}`;
+
+  const httpServer = http.createServer((req, res) => {
+    if (req.url === '/p1') {
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      res.end('<html lang="en"><head><title>P1</title></head><body><main><img src="/1.png"><img src="/2.png"><img src="/3.png"></main></body></html>');
+      return;
+    }
+    if (req.url === '/p2') {
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      res.end('<html lang="en"><head><title>P2</title></head><body><main><button></button></main><footer><a href="/accessibility">Accessibility</a></footer></body></html>');
+      return;
+    }
+    res.writeHead(503);
+    res.end('Unavailable');
+  });
+  await new Promise((r) => httpServer.listen(0, '127.0.0.1', r));
+  const port = httpServer.address().port;
+
+  try {
+    const server = new McpStorefrontServer({ allowPrivate: true, publicKeySpkiB64: pubB64 });
+
+    // Forged key must still fail closed on batch
+    const forged = await server.executeTool('audit_wcag_eaa', {
+      urls: [`http://127.0.0.1:${port}/p1`],
+      licenseKey: 'EFP1.e30.invalid',
+    });
+    assert.equal(forged.isError, true);
+    assert.match(forged.content[0].text, /eaafixpack\.com/);
+
+    // Valid EFP1 key unlocks multi-URL batch + full duplicate locators + failed target isolation
+    const batch = await server.executeTool('audit_wcag_eaa', {
+      urls: [`http://127.0.0.1:${port}/p1`, `http://127.0.0.1:${port}/p2`, `http://127.0.0.1:${port}/err`],
+      licenseKey: validKey,
+      whiteLabel: true,
+      brandName: 'Nordic Digital GmbH',
+    });
+    assert.equal(batch.isError, false, batch.content[0].text);
+    assert.equal(batch.structuredContent.mode, 'batch');
+    assert.equal(batch.structuredContent.portfolioSummary.targetsAudited, 2);
+    assert.equal(batch.structuredContent.portfolioSummary.targetsFailed, 1);
+    const p1 = batch.structuredContent.reports[0];
+    assert.equal(p1.diagnosticScope, 'licensed_pro_audit');
+    assert.equal(p1.issues.filter((i) => i.ruleId === 'wcag-img-alt').length, 3);
+    assert.equal(p1.omittedDuplicateInstances, 0);
+    assert.equal('upgrade' in p1, false);
+
+    // Valid EFP1 key unlocks SARIF 2.1.0 export
+    const sarifRes = await server.executeTool('audit_wcag_eaa', {
+      urls: [`http://127.0.0.1:${port}/p1`],
+      licenseKey: validKey,
+      outputFormat: 'sarif',
+      whiteLabel: true,
+      brandName: 'Nordic Digital GmbH',
+    });
+    assert.equal(sarifRes.isError, false);
+    const sarif = JSON.parse(sarifRes.content[0].text);
+    assert.equal(sarif.version, '2.1.0');
+    assert.equal(sarif.runs[0].tool.driver.name, 'Nordic Digital GmbH');
+    assert.ok(sarif.runs[0].results.length >= 3);
+    assert.doesNotMatch(sarifRes.content[0].text, /eaafixpack|lava\.top/i);
+
+    // Valid EFP1 key unlocks CSP-safe zero-leak White-Label HTML export (0 inline onclick/style)
+    const htmlRes = await server.executeTool('audit_wcag_eaa', {
+      urls: [`http://127.0.0.1:${port}/p1`, `http://127.0.0.1:${port}/p2`],
+      licenseKey: validKey,
+      outputFormat: 'html',
+      whiteLabel: true,
+      brandName: 'Nordic Digital GmbH',
+      agencyContact: 'audit@nordic.example',
+    });
+    assert.equal(htmlRes.isError, false);
+    const html = htmlRes.content[0].text;
+    assert.match(html, /Nordic Digital GmbH/);
+    assert.match(html, /audit@nordic\.example/);
+    assert.match(html, /@media print/);
+    assert.match(html, /data-print-report/);
+    assert.match(html, /START HERE/);
+    assert.match(html, /Content-Security-Policy/);
+    assert.doesNotMatch(html, /\bonclick\s*=|\sstyle\s*=/i);
+    assert.doesNotMatch(html, /eaafixpack|lava\.top|alexey@|[А-Яа-яЁё]/i);
+
+    // CLI --verify-license returns exit 2 on invalid key with Lava.top links
+    const cliBad = spawnSync(process.execPath, [BIN, '--verify-license', 'bad-key'], { encoding: 'utf8' });
+    assert.equal(cliBad.status, 2);
+    assert.match(cliBad.stdout, /063416d3/);
+  } finally {
+    await new Promise((r) => httpServer.close(r));
+  }
 });
 
 test('paywall boundary enforces single URL per call and rejects multi-URL inputs', async () => {
@@ -263,11 +375,14 @@ test('all published mcp-storefront-compliance files have 0 external deps, 0 Cyri
 
   for (const rel of [
     'package.json',
+    'server.json',
     'LICENSE',
     'README.md',
     'bin/mcp-storefront-compliance.mjs',
     'src/network.mjs',
     'src/paywall.mjs',
+    'src/license.mjs',
+    'src/exporters.mjs',
     'src/analyzers.mjs',
     'src/server.mjs',
   ]) {
@@ -277,4 +392,8 @@ test('all published mcp-storefront-compliance files have 0 external deps, 0 Cyri
     assert.doesNotMatch(text, /\b(?:Zoom|Meet|Skype)\b/, `Voice/video app ref found in ${rel}`);
     assert.doesNotMatch(text, /\b(?:phone|video)\s+calls?\b/i, `Voice/call ref found in ${rel}`);
   }
+  const serverJson = JSON.parse(await readFile(join(ROOT, 'server.json'), 'utf8'));
+  assert.equal(serverJson.name, pkg.mcpName);
+  assert.equal(serverJson.version, pkg.version);
+  assert.ok(serverJson.description.length <= 100);
 });
