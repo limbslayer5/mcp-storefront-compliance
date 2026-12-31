@@ -13,11 +13,12 @@ export const BROWSER_EXTENSION_URLS = Object.freeze({
 });
 
 export const STOREFRONT_URLS = Object.freeze({
-  home: 'https://eaafixpack.com/?utm_source=npm&utm_medium=mcp-server',
-  proAnnual99: 'https://eaafixpack.com/?utm_source=npm&utm_medium=mcp-server&plan=pro-annual-99#pricing',
-  gdpr: 'https://eaafixpack.com/gdpr/?utm_source=npm&utm_medium=mcp-server',
-  aiSpeed: 'https://eaafixpack.com/ai-speed/?utm_source=npm&utm_medium=mcp-server',
-  agencyWhiteLabel: 'https://eaafixpack.com/agency-whitelabel-eaa.html?utm_source=npm&utm_medium=mcp-server',
+  home: 'https://eaafixpack.com/?source=npm&tool=mcp&utm_source=npm&utm_medium=mcp-server&plan=solo29',
+  solo29: 'https://eaafixpack.com/?source=npm&tool=mcp&utm_source=npm&utm_medium=mcp-server&plan=solo29',
+  proAnnual99: 'https://eaafixpack.com/?source=npm&tool=mcp&utm_source=npm&utm_medium=mcp-server&plan=pro-annual-99#pricing',
+  gdpr: 'https://eaafixpack.com/gdpr/?source=npm&tool=mcp&utm_source=npm&utm_medium=mcp-server',
+  aiSpeed: 'https://eaafixpack.com/ai-speed/?source=npm&tool=mcp&utm_source=npm&utm_medium=mcp-server',
+  agencyWhiteLabel: 'https://eaafixpack.com/agency-whitelabel-eaa.html?source=npm&tool=mcp&utm_source=npm&utm_medium=mcp-server',
 });
 
 export const PRO_LADDER = Object.freeze([
@@ -56,6 +57,13 @@ const DOMAIN_EXPOSURE = {
   gdpr_consent: 'GDPR Art. 6/7, ePrivacy Art. 5(3) pre-consent tracking, Google Consent Mode v2 & EU AI Act Art. 50',
   cwv_ai_seo: 'Core Web Vitals (LCP / CLS / TTFB) conversion speed & AI Search / Schema.org indexability',
   rkn_152fz: 'Cross-border personal data transfer, third-party script localization & separate form consent checks',
+};
+
+const DOMAIN_FINANCIAL_EXPOSURE = {
+  wcag_eaa: 'EAA Directive (EU) 2019/882 statutory fines up to €100,000 per non-compliant EU storefront plus market restriction orders.',
+  gdpr_consent: 'GDPR Art. 83(5) fines up to €20M / 4% global turnover + EU AI Act Art. 50 up to €15M / 3% turnover + Google Ads Consent Mode v2 attribution loss.',
+  cwv_ai_seo: 'Slow LCP/CLS scripts and blocked schema cost 7–15% storefront checkout conversion and cut AI-search citation visibility.',
+  rkn_152fz: 'Cross-border personal data & consent form violations expose operators to statutory administrative penalties and blocking orders.',
 };
 
 const DFY_UPGRADE_BY_DOMAIN = {
@@ -123,8 +131,12 @@ const RECOMMENDED_BY_DOMAIN = {
 export function buildUpgradeBanner(domain, score, grade, counts, totalIssues, omittedDuplicates = 0) {
   if (totalIssues <= 0) return null;
   const dupPart = omittedDuplicates > 0 ? ` (${omittedDuplicates} duplicate locator(s) omitted in free preview)` : '';
+  const highCount = (counts.critical || 0) + (counts.serious || 0);
+  const countLead = highCount > 0
+    ? `${counts.critical} critical + ${counts.serious} serious blocker(s) found`
+    : `${totalIssues} moderate/minor finding(s) found`;
   return (
-    `[PRO UNLOCK] ${counts.critical} critical + ${counts.serious} serious blocker(s) found (Score ${score}/100, Grade ${grade})${dupPart}. `
+    `[PRO UNLOCK] ${countLead} (Score ${score}/100, Grade ${grade})${dupPart}. `
     + `Set EAA_LICENSE_KEY (EFP1.*) to unlock 25-URL MCP batches, all locators, SARIF 2.1.0 & White-Label HTML: `
     + `€29 Pro Key (${LAVA_LINKS.proKey29}) | €99/yr Pro Annual (${STOREFRONT_URLS.proAnnual99}) | €290 Agency/Core (${LAVA_LINKS.eaaCore290}) | €590 Agency White-Label (${LAVA_LINKS.agencyWhiteLabel590}).`
   );
@@ -152,6 +164,7 @@ export function buildRiskSummary(domain, score, grade, counts, totalIssues, issu
     grade,
     headline,
     regulatoryScope: DOMAIN_EXPOSURE[domain] || DOMAIN_EXPOSURE.wcag_eaa,
+    ...(totalIssues > 0 ? { statutoryExposure: DOMAIN_FINANCIAL_EXPOSURE[domain] || DOMAIN_FINANCIAL_EXPOSURE.wcag_eaa } : {}),
     topBlockers,
   };
 
@@ -160,6 +173,35 @@ export function buildRiskSummary(domain, score, grade, counts, totalIssues, issu
   }
 
   return summary;
+}
+
+export function buildAgentExecutiveMarkdown(report) {
+  const rs = report?.riskSummary || {};
+  const up = report?.upgrade || {};
+  const totalIssues = Number(report?.totalIssues || 0);
+  const omitted = Number(report?.omittedDuplicateInstances || 0);
+  const lines = [
+    `### Storefront Compliance Summary — ${report?.target || 'target'}`,
+    `- **Score:** ${report?.score ?? 0}/100 (Grade ${report?.grade ?? 'F'}) · **Risk:** ${String(rs.riskLevel || 'unknown').toUpperCase()} · **Findings:** ${totalIssues}`,
+    totalIssues > 0
+      ? `- **Financial / Statutory Exposure:** ${rs.statutoryExposure || DOMAIN_FINANCIAL_EXPOSURE.wcag_eaa}`
+      : '- **Scope Note:** 0 static blockers detected; live-browser color contrast, keyboard focus-order & legal Annex V checks still apply.',
+  ];
+  if (omitted > 0) {
+    lines.push(`- **Locked in Free Preview:** ${omitted} duplicate locator instance(s) omitted (free tier returns 1 representative locator per rule).`);
+  }
+  lines.push(
+    '- **Unlock Full Pro / Agency (`EFP1` Offline Key — 1 key unlocks MCP + CLI + n8n + VS Code + Chrome/Firefox):**',
+    `  - **€29 Pro Key (100% credit within 14d · zero auto-renew):** ${LAVA_LINKS.proKey29}`,
+    `  - **€99/yr Pro Annual (25-URL MCP batch + 100-page CLI + 50-URL n8n):** ${STOREFRONT_URLS.proAnnual99}`,
+    `  - **€290 Agency / Core + EFP1 Key (48h 5-template fixes + Annex V):** ${LAVA_LINKS.eaaCore290}`,
+    `  - **€590 Agency White-Label + CI Shield (zero-leak client HTML/PDF/SARIF):** ${LAVA_LINKS.agencyWhiteLabel590}`,
+    '- **Activation:** set `EAA_LICENSE_KEY="EFP1...."` in your MCP server env or pass `licenseKey` per tool call. B2B EU/UK/US SEPA/ACH VAT invoice via EasyStaff: https://eaafixpack.com/#request',
+  );
+  if (up.agencyWhiteLabelPortal) {
+    lines.push(`- **Agency Portal:** ${up.agencyWhiteLabelPortal}`);
+  }
+  return lines.join('\n');
 }
 
 export function buildUpgradeInfo(domain, context = {}) {
@@ -188,6 +230,7 @@ export function buildUpgradeInfo(domain, context = {}) {
     proKeyUnlocks: {
       envVar: 'EAA_LICENSE_KEY',
       keyPrefix: 'EFP1.*',
+      activationHint: 'Set EAA_LICENSE_KEY="EFP1...." in your MCP config env or pass licenseKey per call — 1 key works offline across MCP, CLI, n8n, VS Code & Chrome/Firefox extensions.',
       features: [
         'Multi-URL batch audits (urls: [...] up to 25 storefront URLs per call)',
         'Full un-truncated instance locators across all matched rules',

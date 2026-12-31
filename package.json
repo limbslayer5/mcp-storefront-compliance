@@ -1,6 +1,6 @@
 {
   "name": "mcp-storefront-compliance",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "mcpName": "com.eaafixpack/mcp-storefront-compliance",
   "description": "Zero-dependency MCP stdio server for Cursor, Claude Desktop, Windsurf & VS Code: audit storefront URLs or HTML for WCAG 2.2 AA / EAA, GDPR Consent Mode v2, Core Web Vitals & AI SEO with Pro batch, SARIF 2.1.0 & White-Label HTML exports.",
   "type": "module",

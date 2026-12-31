@@ -397,3 +397,56 @@ test('all published mcp-storefront-compliance files have 0 external deps, 0 Cyri
   assert.equal(serverJson.version, pkg.version);
   assert.ok(serverJson.description.length <= 100);
 });
+
+test('unlicensed MCP JSON call returns agent-visible Markdown executive summary in content[1] with statutoryExposure and EFP1 CTA (omitted when licensed)', async () => {
+  const server = new McpStorefrontServer();
+  const freeRes = await server.executeTool('audit_wcag_eaa', {
+    html: '<html lang="en"><head><title>T</title></head><body><main><img src="/1.png"><img src="/2.png"><img src="/3.png"></main></body></html>',
+  });
+  assert.equal(freeRes.isError, false);
+  assert.equal(freeRes.content.length, 2, 'Expected JSON in content[0] and agent-visible Markdown CTA in content[1]');
+  const parsedJson = JSON.parse(freeRes.content[0].text);
+  assert.match(parsedJson.riskSummary.statutoryExposure, /€100,000/);
+  assert.match(parsedJson.upgrade.proKeyUnlocks.activationHint, /EAA_LICENSE_KEY/);
+  const mdBlock = freeRes.content[1].text;
+  assert.match(mdBlock, /Storefront Compliance Summary/);
+  assert.match(mdBlock, /duplicate locator instance\(s\) omitted/);
+  assert.match(mdBlock, /063416d3/);
+  assert.match(mdBlock, /EAA_LICENSE_KEY/);
+  assert.match(mdBlock, /EasyStaff/);
+  assert.doesNotMatch(mdBlock, /[А-Яа-яЁё]/);
+
+  // Licensed non-white-label run must NOT emit upgrade nag in JSON, content[1], or HTML export
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+  const pubB64 = publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
+  const payloadB64 = Buffer.from(JSON.stringify({ tier: 'pro', exp: Math.floor(Date.now() / 1000) + 3600 }), 'utf8').toString('base64url');
+  const sigB64 = crypto.sign(null, Buffer.from(`EFP1.${payloadB64}`, 'utf8'), privateKey).toString('base64url');
+  const proKey = `EFP1.${payloadB64}.${sigB64}`;
+  const proServer = new McpStorefrontServer({ publicKeySpkiB64: pubB64 });
+  const proRes = await proServer.executeTool('audit_wcag_eaa', {
+    html: '<html lang="en"><head><title>T</title></head><body><main><img src="/1.png"><img src="/2.png"></main></body></html>',
+    licenseKey: proKey,
+  });
+  assert.equal(proRes.isError, false);
+  assert.equal(proRes.content.length, 1);
+  assert.equal('upgrade' in JSON.parse(proRes.content[0].text), false, 'Licensed Pro JSON must omit upgrade nag');
+
+  const proHtmlRes = await proServer.executeTool('audit_wcag_eaa', {
+    html: '<html lang="en"><head><title>T</title></head><body><main><img src="/1.png"></main></body></html>',
+    licenseKey: proKey,
+    outputFormat: 'html',
+    whiteLabel: false,
+  });
+  assert.equal(proHtmlRes.isError, false);
+  assert.match(proHtmlRes.content[0].text, /Pro EFP1 Licensed/);
+  assert.doesNotMatch(proHtmlRes.content[0].text, /Community Preview|Unlock Pro Multi-Domain Batch/);
+
+  // Clean scan (0 findings) must NOT emit alarmist €100,000 fine exposure
+  const cleanFree = await server.executeTool('audit_wcag_eaa', {
+    html: '<!doctype html><html lang="en"><head><title>Clean Store</title></head><body><a href="#main">Skip to main content</a><main id="main"><h1>Hi</h1></main><footer><a href="/accessibility">Accessibility Statement</a></footer></body></html>',
+  });
+  assert.equal(cleanFree.structuredContent.totalIssues, 0);
+  assert.equal('statutoryExposure' in cleanFree.structuredContent.riskSummary, false);
+  assert.doesNotMatch(cleanFree.content[1].text, /€100,000/);
+  assert.match(cleanFree.content[1].text, /Scope Note:/);
+});

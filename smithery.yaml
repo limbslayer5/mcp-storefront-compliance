@@ -1,4 +1,4 @@
-# Smithery.ai MCP configuration for mcp-storefront-compliance v1.2.1
+# Smithery.ai MCP configuration for mcp-storefront-compliance v1.2.2
 # Place in the root of https://github.com/eaafixpack/mcp-storefront-compliance
 startCommand:
   type: stdio
@@ -14,7 +14,7 @@ startCommand:
   commandFunction: |
     (config) => ({
       command: 'npx',
-      args: ['-y', 'mcp-storefront-compliance@1.2.1'],
+      args: ['-y', 'mcp-storefront-compliance@1.2.2'],
       env: config && config.eaaLicenseKey
         ? { EAA_LICENSE_KEY: String(config.eaaLicenseKey) }
         : {}

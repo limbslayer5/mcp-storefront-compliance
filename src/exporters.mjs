@@ -70,6 +70,7 @@ th{background:#f1f5f9;font-weight:700}
 .sev-minor{background:#f1f5f9;color:#334155}
 .muted{color:var(--muted);font-size:.82rem}
 .clean{background:#ecfdf5;border:1px solid #6ee7b7;border-radius:12px;padding:20px}
+.exposure-box{background:#fef2f2;border:1px solid #fecaca;color:#7f1d1d;border-radius:10px;padding:12px 16px;margin-bottom:18px;font-size:.86rem}
 .pro-cta{background:#0f172a;color:#f8fafc;border-radius:12px;padding:22px;margin-top:22px}
 .pro-cta .muted{color:#cbd5e1}
 .btn{display:inline-block;padding:8px 14px;border-radius:7px;text-decoration:none;background:#334155;color:#fff;font-weight:600;margin:6px 8px 0 0;font-size:.86rem}
@@ -164,7 +165,7 @@ export function formatMcpHtml(reports, options = {}) {
   const whiteLabel = Boolean(options.whiteLabel && licensed);
   const brandName = whiteLabel
     ? (String(options.brandName || '').trim() || 'Digital Compliance Practice')
-    : 'Storefront Compliance MCP (Community Preview)';
+    : (licensed ? 'Storefront Compliance MCP (Pro EFP1 Licensed)' : 'Storefront Compliance MCP (Community Preview)');
   const agencyContact = whiteLabel ? String(options.agencyContact || '').trim() : '';
   const dateStr = new Date().toISOString().slice(0, 10);
 
@@ -177,8 +178,10 @@ export function formatMcpHtml(reports, options = {}) {
     totals.minor += rep.counts?.minor || 0;
     totals.scoreSum += typeof rep.score === 'number' ? rep.score : 100;
   }
-  const avgScore = list.length ? Math.round(totals.scoreSum / list.length) : 100;
-  const grade = avgScore >= 90 ? 'A' : avgScore >= 75 ? 'B' : avgScore >= 60 ? 'C' : avgScore >= 40 ? 'D' : 'F';
+  const avgScore = list.length ? Math.round(totals.scoreSum / list.length) : 0;
+  const grade = list.length
+    ? (avgScore >= 90 ? 'A' : avgScore >= 75 ? 'B' : avgScore >= 60 ? 'C' : avgScore >= 40 ? 'D' : 'F')
+    : 'N/A';
 
   const summaryText = [
     `Storefront Compliance Audit (${dateStr}) — Targets: ${totals.targets}`,
@@ -187,7 +190,9 @@ export function formatMcpHtml(reports, options = {}) {
     ...list.map((r) => `- ${r.target}: ${r.score}/100 (${r.grade}), ${r.totalIssues} finding(s)`),
   ].join('\n');
 
-  const sections = list.map((rep) => {
+  const sections = !list.length
+    ? '<section class="card"><h2>No targets were audited</h2><p>Provide at least one public HTTP(S) URL or HTML document to run a compliance audit.</p></section>'
+    : list.map((rep) => {
     if (!rep.issues || !rep.issues.length) {
       return `<section class="clean"><h2>${escHtml(rep.target)} — Verified Clean (0 Static Issues)</h2><p>Score ${escHtml(rep.score)}/100 (Grade ${escHtml(rep.grade)}). No static compliance issues detected.</p></section>`;
     }
@@ -207,23 +212,31 @@ export function formatMcpHtml(reports, options = {}) {
     </section>`;
   }).join('\n');
 
-  const ctaSection = whiteLabel
+  const exposureSection = (!whiteLabel && totals.total > 0)
+    ? `<div class="exposure-box"><strong>Statutory &amp; Revenue Exposure:</strong> EAA Directive (EU) 2019/882 up to €100,000 per non-compliant storefront · GDPR Art. 83(5) up to €20M / 4% global turnover · EU AI Act Art. 50 up to €15M / 3% turnover · Slow CWV scripts cost 7–15% checkout conversion.</div>`
+    : '';
+
+  const ctaSection = (whiteLabel || licensed)
     ? ''
     : `<section class="pro-cta no-print">
         <h2>Unlock Pro Multi-Domain Batch, Full Locators &amp; White-Label Exports</h2>
-        <p>Activate a signed offline <code>EFP1</code> key across CLI, MCP, n8n &amp; VS Code (100% credit within 14 days, zero auto-renew):</p>
+        <p>Activate 1 signed offline <code>EFP1</code> key (<code>EAA_LICENSE_KEY</code>) across MCP, CLI, n8n, VS Code &amp; Chrome/Firefox (100% credit within 14 days, zero auto-renew):</p>
         <p>
           <a class="btn primary" href="${escHtml(LAVA_LINKS.proKey29)}" target="_blank" rel="noopener noreferrer">Pro Key — €29 (EFP1 · 100% credit)</a>
           <a class="btn" href="${escHtml(STOREFRONT_URLS.proAnnual99)}" target="_blank" rel="noopener noreferrer">Pro Annual — €99/yr (EFP1)</a>
           <a class="btn" href="${escHtml(LAVA_LINKS.eaaCore290)}" target="_blank" rel="noopener noreferrer">Agency / Core + EFP1 Key (€290)</a>
           <a class="btn" href="${escHtml(LAVA_LINKS.agencyWhiteLabel590)}" target="_blank" rel="noopener noreferrer">Agency White-Label + CI (€590)</a>
           <a class="btn" href="${escHtml(STOREFRONT_URLS.agencyWhiteLabel)}" target="_blank" rel="noopener noreferrer">Agency Partner Portal</a>
+          <a class="btn" href="https://eaafixpack.com/#request" target="_blank" rel="noopener noreferrer">EU/UK/US SEPA/ACH Invoice (EasyStaff)</a>
         </p>
+        <p class="muted">100% async by email (alexey@eaafixpack.com) · Visa / Mastercard / Apple Pay via Lava.top or EasyStaff B2B VAT invoice · Zero auto-renew.</p>
       </section>`;
 
   const footer = whiteLabel
     ? `<footer>Prepared by ${escHtml(brandName)}${agencyContact ? ` · ${escHtml(agencyContact)}` : ''} · ${escHtml(dateStr)}</footer>`
-    : `<footer>Generated by ${escHtml(brandName)} · Static diagnostic preview, not a legal VPAT/Annex V certificate · ${escHtml(dateStr)}</footer>`;
+    : (licensed
+      ? `<footer>Generated by ${escHtml(brandName)} · ${escHtml(dateStr)}</footer>`
+      : `<footer>Generated by ${escHtml(brandName)} · Static diagnostic preview, not a legal VPAT/Annex V certificate · ${escHtml(dateStr)}</footer>`);
 
   const csp = `default-src 'none'; style-src ${sha256Csp(REPORT_CSS)}; script-src ${sha256Csp(REPORT_JS)}; base-uri 'none'; form-action 'none'`;
 
@@ -240,7 +253,7 @@ export function formatMcpHtml(reports, options = {}) {
 <body>
   <main class="wrap">
     <div class="toolbar no-print">
-      <span><strong>${escHtml(brandName)}</strong> · ${whiteLabel ? 'Client Audit Report' : 'CI Diagnostic Preview'}</span>
+      <span><strong>${escHtml(brandName)}</strong> · ${whiteLabel ? 'Client Audit Report' : (licensed ? 'Pro Licensed Audit' : 'CI Diagnostic Preview')}</span>
       <div>
         <button type="button" data-print-report>Print / Save as PDF</button>
         <button type="button" class="sec" data-copy-target="exec-summary">Copy Summary</button>
@@ -258,6 +271,7 @@ export function formatMcpHtml(reports, options = {}) {
         <div class="kpi"><strong>${escHtml(totals.minor)}</strong>Minor</div>
       </div>
     </header>
+    ${exposureSection}
     <section class="dx-start-here">
       <h2>START HERE — 3-Step Remediation Triage</h2>
       <ol>

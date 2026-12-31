@@ -244,7 +244,7 @@ function finalizeReport(tool, domain, target, issues, metrics = {}, options = {}
     metrics,
     issues: reportedIssues,
   };
-  if (!whiteLabel) {
+  if (!whiteLabel && !licensed) {
     report.upgrade = buildUpgradeInfo(domain, {
       score,
       grade,
