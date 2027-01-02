@@ -1,4 +1,4 @@
-import { buildRiskSummary, buildUpgradeInfo } from './paywall.mjs';
+import { buildProUpsellSummary, buildRiskSummary, buildUpgradeInfo } from './paywall.mjs';
 
 const BCP47_RE = /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i;
 const GOOGLE_FONTS_RE = /https?:\/\/(?:fonts\.googleapis\.com|fonts\.gstatic\.com)[^\s"'`<>)]*/gi;
@@ -245,13 +245,16 @@ function finalizeReport(tool, domain, target, issues, metrics = {}, options = {}
     issues: reportedIssues,
   };
   if (!whiteLabel && !licensed) {
-    report.upgrade = buildUpgradeInfo(domain, {
+    const context = {
       score,
       grade,
       counts,
       totalIssues: sorted.length,
       omittedDuplicates: omittedDuplicateInstances,
-    });
+      issues: sorted,
+    };
+    report.proUpsellSummary = buildProUpsellSummary(domain, context);
+    report.upgrade = buildUpgradeInfo(domain, context);
   }
   return report;
 }

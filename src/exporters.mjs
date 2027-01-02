@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { LAVA_LINKS, STOREFRONT_URLS } from './paywall.mjs';
+import { LAVA_LINKS, STOREFRONT_URLS, buildProUpsellSummary } from './paywall.mjs';
 
-const PKG_VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version || '1.2.0';
+const PKG_VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version || '1.3.0';
 const VENDOR_HANDLE_RE = new RegExp(['limbs', 'layer5'].join(''), 'gi');
 
 function redactVendor(text) {
@@ -135,28 +135,180 @@ export function formatMcpSarif(reports, options = {}) {
     }
   }
 
+  const runObj = {
+    tool: {
+      driver: {
+        name: whiteLabel && options.brandName ? String(options.brandName) : 'mcp-storefront-compliance',
+        version: PKG_VERSION,
+        informationUri: whiteLabel ? 'https://www.w3.org/TR/WCAG22/' : 'https://eaafixpack.com/',
+        rules,
+      },
+    },
+    results,
+  };
+  if (options.licenseInfo && options.licenseInfo.valid) {
+    runObj.properties = {
+      licenseTier: options.licenseInfo.tier,
+      seatsAllowed: options.licenseInfo.seats,
+      enterpriseAuditTrail: Boolean(options.licenseInfo.capabilities?.enterpriseAuditTrail),
+    };
+  }
+
   const out = JSON.stringify(
     {
       $schema: 'https://json.schemastore.org/sarif-2.1.0.json',
       version: '2.1.0',
-      runs: [
-        {
-          tool: {
-            driver: {
-              name: whiteLabel && options.brandName ? String(options.brandName) : 'mcp-storefront-compliance',
-              version: PKG_VERSION,
-              informationUri: whiteLabel ? 'https://www.w3.org/TR/WCAG22/' : 'https://eaafixpack.com/',
-              rules,
-            },
-          },
-          results,
-        },
-      ],
+      runs: [runObj],
     },
     null,
     2
   );
   return whiteLabel ? redactVendor(out) : out;
+}
+
+function sanitizePdfAscii(text) {
+  return String(text ?? '')
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/\u20AC/g, 'EUR ')
+    .replace(/[^\x20-\x7E]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function pdfEsc(text) {
+  return sanitizePdfAscii(text).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+}
+
+function wrapPdfLine(text, maxChars = 84) {
+  const clean = sanitizePdfAscii(text);
+  if (clean.length <= maxChars) return [clean];
+  const words = clean.split(' ');
+  const lines = [];
+  let cur = '';
+  for (const w of words) {
+    if (!cur) cur = w;
+    else if ((cur + ' ' + w).length <= maxChars) cur += ' ' + w;
+    else {
+      lines.push(cur);
+      cur = w;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+export function formatMcpPdfBuffer(reports, options = {}) {
+  const list = Array.isArray(reports) ? reports : [reports];
+  const licensed = Boolean(options.licensed);
+  const whiteLabel = Boolean(options.whiteLabel && licensed);
+  const brandName = whiteLabel
+    ? (sanitizePdfAscii(options.brandName || '') || 'Digital Compliance Practice')
+    : (licensed ? 'Storefront Compliance MCP (Pro EFP1 Licensed)' : 'Storefront Compliance MCP (Community Preview)');
+  const agencyContact = whiteLabel ? sanitizePdfAscii(options.agencyContact || '') : '';
+  const dateStr = new Date().toISOString().slice(0, 10);
+
+  const totals = { targets: list.length, total: 0, critical: 0, serious: 0, moderate: 0, minor: 0, scoreSum: 0 };
+  for (const rep of list) {
+    totals.total += rep.totalIssues || 0;
+    totals.critical += rep.counts?.critical || 0;
+    totals.serious += rep.counts?.serious || 0;
+    totals.moderate += rep.counts?.moderate || 0;
+    totals.minor += rep.counts?.minor || 0;
+    totals.scoreSum += typeof rep.score === 'number' ? rep.score : 100;
+  }
+  const avgScore = list.length ? Math.round(totals.scoreSum / list.length) : 0;
+  const grade = list.length ? (avgScore >= 90 ? 'A' : avgScore >= 75 ? 'B' : avgScore >= 60 ? 'C' : avgScore >= 40 ? 'D' : 'F') : 'N/A';
+
+  const pagesOps = [];
+  let ops = [];
+  let y = 780;
+  const startNewPage = () => {
+    if (ops.length) pagesOps.push(ops.join('\n'));
+    ops = [];
+    y = 790;
+  };
+  const ensureSpace = (needed) => {
+    if (y - needed < 56) startNewPage();
+  };
+  const drawText = (text, x, size, font = 'F1', rgb = '0.06 0.09 0.16') => {
+    const cleaned = whiteLabel ? redactVendor(sanitizePdfAscii(text)) : sanitizePdfAscii(text);
+    ops.push(`BT /${font} ${size} Tf ${rgb} rg 1 0 0 1 ${x} ${y} Tm (${pdfEsc(cleaned)}) Tj ET`);
+  };
+
+  ops.push('0.06 0.09 0.16 rg 36 742 523 70 re f');
+  y = 788;
+  drawText(`${brandName} - Storefront Compliance Report`, 48, 13, 'F2', '1 1 1');
+  y = 768;
+  drawText(`Date: ${dateStr} | Targets: ${totals.targets} | Average Score: ${avgScore}/100 (Grade ${grade})`, 48, 10, 'F1', '0.80 0.85 0.92');
+  y = 753;
+  drawText(`Findings: ${totals.total} (${totals.critical} critical, ${totals.serious} serious, ${totals.moderate} moderate, ${totals.minor} minor)`, 48, 9.5, 'F2', '0.38 0.65 0.98');
+
+  y = 718;
+  for (const rep of list) {
+    ensureSpace(28);
+    drawText(`Target: ${rep.target} - Score ${rep.score}/100 (Grade ${rep.grade}, ${rep.totalIssues} finding(s))`, 40, 10, 'F2', '0.06 0.18 0.36');
+    y -= 14;
+    if (!rep.issues || !rep.issues.length) {
+      drawText('PASS: Zero static compliance issues detected.', 48, 9, 'F1', '0.02 0.47 0.34');
+      y -= 14;
+      continue;
+    }
+    for (const item of rep.issues) {
+      const lines = wrapPdfLine(`[${String(item.severity).toUpperCase()}] ${item.ruleId} (L${item.line}): ${item.message} | ${item.locator || ''}`, 86);
+      ensureSpace(lines.length * 12 + 6);
+      for (const ln of lines) {
+        drawText(ln, 48, 8.5, 'F1', '0.10 0.14 0.22');
+        y -= 11.5;
+      }
+      y -= 4;
+    }
+  }
+
+  ensureSpace(34);
+  y -= 8;
+  ops.push(`0.85 0.88 0.92 RG 0.5 w 36 ${y + 12} m 559 ${y + 12} l S`);
+  drawText(
+    whiteLabel
+      ? `Prepared by ${brandName}${agencyContact ? ' | ' + agencyContact : ''} | ${dateStr}`
+      : `${brandName} | ${dateStr}`,
+    40,
+    8.5,
+    'F1',
+    '0.35 0.40 0.48'
+  );
+  if (ops.length) pagesOps.push(ops.join('\n'));
+
+  const objects = [];
+  const addObj = (body) => { objects.push(body); return objects.length; };
+  const catalogId = addObj('');
+  const pagesId = addObj('');
+  const font1Id = addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+  const font2Id = addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>');
+  const pageIds = [];
+  for (const content of pagesOps) {
+    const streamBuf = Buffer.from(content, 'latin1');
+    const contentId = addObj(`<< /Length ${streamBuf.length} >>\nstream\n${content}\nendstream`);
+    pageIds.push(addObj(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 ${font1Id} 0 R /F2 ${font2Id} 0 R >> >> /Contents ${contentId} 0 R >>`));
+  }
+  objects[catalogId - 1] = `<< /Type /Catalog /Pages ${pagesId} 0 R >>`;
+  objects[pagesId - 1] = `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pageIds.length} >>`;
+
+  const chunks = [Buffer.from('%PDF-1.4\n%\xFF\xFF\xFF\xFF\n', 'binary')];
+  const offsets = [0];
+  let byteOffset = chunks[0].length;
+  for (let i = 0; i < objects.length; i++) {
+    offsets.push(byteOffset);
+    const buf = Buffer.from(`${i + 1} 0 obj\n${objects[i]}\nendobj\n`, 'latin1');
+    chunks.push(buf);
+    byteOffset += buf.length;
+  }
+  const xrefStart = byteOffset;
+  const xrefLines = ['xref', `0 ${objects.length + 1}`, '0000000000 65535 f '];
+  for (let i = 1; i <= objects.length; i++) xrefLines.push(`${String(offsets[i]).padStart(10, '0')} 00000 n `);
+  chunks.push(Buffer.from(`${xrefLines.join('\n')}\ntrailer\n<< /Size ${objects.length + 1} /Root ${catalogId} 0 R >>\nstartxref\n${xrefStart}\n%%EOF\n`, 'latin1'));
+  return Buffer.concat(chunks);
 }
 
 export function formatMcpHtml(reports, options = {}) {
@@ -216,18 +368,26 @@ export function formatMcpHtml(reports, options = {}) {
     ? `<div class="exposure-box"><strong>Statutory &amp; Revenue Exposure:</strong> EAA Directive (EU) 2019/882 up to €100,000 per non-compliant storefront · GDPR Art. 83(5) up to €20M / 4% global turnover · EU AI Act Art. 50 up to €15M / 3% turnover · Slow CWV scripts cost 7–15% checkout conversion.</div>`
     : '';
 
+  const allIssues = list.flatMap((rep) => rep.issues || []);
+  const upsell = (!whiteLabel && !licensed)
+    ? buildProUpsellSummary('wcag_eaa', { counts: totals, totalIssues: totals.total, issues: allIssues })
+    : null;
+  const teaserBox = (upsell && upsell.teaserPatchPreview)
+    ? `<section class="card no-print"><strong>Teaser Patch Preview (${escHtml(upsell.teaserPatchPreview.ruleId)}) — ${escHtml(upsell.readyAutoFixPatches)} Ready Auto-Fix Patch(es) Unlocked with Pro</strong><pre>Current: ${escHtml(upsell.teaserPatchPreview.current)}\nPatched: ${escHtml(upsell.teaserPatchPreview.patched)}</pre><p class="muted">${escHtml(upsell.lockedAutoFixPatches)} additional patch(es) unlocked with a signed offline EFP1 Pro key.</p></section>`
+    : '';
+
   const ctaSection = (whiteLabel || licensed)
     ? ''
     : `<section class="pro-cta no-print">
         <h2>Unlock Pro Multi-Domain Batch, Full Locators &amp; White-Label Exports</h2>
         <p>Activate 1 signed offline <code>EFP1</code> key (<code>EAA_LICENSE_KEY</code>) across MCP, CLI, n8n, VS Code &amp; Chrome/Firefox (100% credit within 14 days, zero auto-renew):</p>
         <p>
-          <a class="btn primary" href="${escHtml(LAVA_LINKS.proKey29)}" target="_blank" rel="noopener noreferrer">Pro Key — €29 (EFP1 · 100% credit)</a>
-          <a class="btn" href="${escHtml(STOREFRONT_URLS.proAnnual99)}" target="_blank" rel="noopener noreferrer">Pro Annual — €99/yr (EFP1)</a>
-          <a class="btn" href="${escHtml(LAVA_LINKS.eaaCore290)}" target="_blank" rel="noopener noreferrer">Agency / Core + EFP1 Key (€290)</a>
-          <a class="btn" href="${escHtml(LAVA_LINKS.agencyWhiteLabel590)}" target="_blank" rel="noopener noreferrer">Agency White-Label + CI (€590)</a>
+          <a class="btn primary" href="${escHtml(upsell.checkoutUrls.proKey29)}" target="_blank" rel="noopener noreferrer">Solo Pro Key — €29 (EFP1 · 1 Seat)</a>
+          <a class="btn" href="${escHtml(LAVA_LINKS.proKey29)}" target="_blank" rel="noopener noreferrer">Direct Card (€29 · Lava.top)</a>
+          <a class="btn" href="${escHtml(upsell.checkoutUrls.teamAnnual99)}" target="_blank" rel="noopener noreferrer">Team Pro Annual — €99/yr (5 Seats)</a>
+          <a class="btn" href="${escHtml(upsell.checkoutUrls.agency290Invoice)}" target="_blank" rel="noopener noreferrer">Agency / Core + B2B Invoice (€290 · 15 Seats)</a>
+          <a class="btn" href="${escHtml(upsell.checkoutUrls.enterprise590)}" target="_blank" rel="noopener noreferrer">Enterprise White-Label + CI (€590 · 50 Seats)</a>
           <a class="btn" href="${escHtml(STOREFRONT_URLS.agencyWhiteLabel)}" target="_blank" rel="noopener noreferrer">Agency Partner Portal</a>
-          <a class="btn" href="https://eaafixpack.com/#request" target="_blank" rel="noopener noreferrer">EU/UK/US SEPA/ACH Invoice (EasyStaff)</a>
         </p>
         <p class="muted">100% async by email (alexey@eaafixpack.com) · Visa / Mastercard / Apple Pay via Lava.top or EasyStaff B2B VAT invoice · Zero auto-renew.</p>
       </section>`;
@@ -285,6 +445,7 @@ export function formatMcpHtml(reports, options = {}) {
       <pre id="exec-summary">${escHtml(summaryText)}</pre>
     </section>
     ${sections}
+    ${teaserBox}
     ${ctaSection}
     ${footer}
   </main>

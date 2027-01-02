@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { McpStorefrontServer, SERVER_INFO, TOOL_DEFINITIONS, attachStdioTransport, describeLicense } from '../src/server.mjs';
+import { McpStorefrontServer, SERVER_INFO, TOOL_DEFINITIONS, attachStdioTransport, describeLicense, evaluateProGate } from '../src/server.mjs';
 import { LAVA_LINKS, STOREFRONT_URLS } from '../src/paywall.mjs';
 
 const args = process.argv.slice(2);
@@ -15,12 +15,20 @@ if (verifyIdx !== -1) {
     ? args[verifyIdx + 1]
     : (process.env.EAA_LICENSE_KEY || '');
   const info = describeLicense(token);
+  const gate = evaluateProGate({ feature: 'pro_mcp', licenseKey: token });
   const payload = {
     ...info,
+    gateCheck: gate,
     ...(info.valid
       ? {}
       : {
           unlockUrl: STOREFRONT_URLS.agencyWhiteLabel,
+          checkoutUrls: {
+            proKey29: STOREFRONT_URLS.solo29,
+            teamAnnual99: STOREFRONT_URLS.proAnnual99,
+            agency290Invoice: STOREFRONT_URLS.agency290Invoice,
+            enterprise590: STOREFRONT_URLS.enterprise590Invoice,
+          },
           directCheckoutLavaTop: {
             proKeyEur29: LAVA_LINKS.proKey29,
             proAnnualEur99: STOREFRONT_URLS.proAnnual99,
